@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ {'home': '个人网络', 'login': '登录', 'register': '邀请码注册'}[view] }} · 私人组网</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header><a href="{{ url_for('home') }}">私人组网</a>{% if download_page %}<a href="{{ download_page }}">客户端下载</a>{% endif %}</header>
+  <main>
+    {% if view == 'home' %}
+      <section aria-labelledby="heading">
+        <h1 id="heading">{{ g.account.username }} 的网络</h1>
+        <p>把同一份配置导入你自己的设备，即可让它们加入这个私网。</p>
+        <a class="button" href="{{ url_for('download') }}" download>下载 EasyTier 配置</a>
+        <details>
+          <summary>在 Moonlight V+ 中填写</summary>
+          <p>打开左上角组网面板，填写以下三项，再启动组网。</p>
+          <dl>
+            <dt>网络名称</dt><dd><code>{{ g.account.network_name }}</code></dd>
+            <dt>网络密钥</dt><dd><code>{{ g.account.network_secret }}</code></dd>
+            <dt>对端节点</dt><dd>{% for peer in peers %}<code>{{ peer }}</code>{% endfor %}</dd>
+          </dl>
+        </details>
+      </section>
+      {% if g.account.is_owner %}
+      <section aria-labelledby="owner-heading">
+        <h2 id="owner-heading">邀请用户</h2>
+        <form method="post" action="{{ url_for('issue_invite') }}">
+          <input type="hidden" name="csrf" value="{{ session.csrf }}">
+          <button type="submit">生成邀请码</button>
+        </form>
+        {% if new_code %}
+          <div class="notice" role="status">
+            <label for="code">新邀请码 · 七天内可用一次</label>
+            <input id="code" type="text" value="{{ new_code }}" readonly spellcheck="false">
+          </div>
+        {% endif %}
+      </section>
+      {% endif %}
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf" value="{{ session.csrf }}">
+        <button class="quiet" type="submit">退出登录</button>
+      </form>
+    {% else %}
+      <section aria-labelledby="heading">
+        {% set registering = view == 'register' %}
+        <h1 id="heading">{{ '邀请码注册' if registering else '登录私人组网' }}</h1>
+        {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+        <form method="post" class="credentials">
+          <input type="hidden" name="csrf" value="{{ session.csrf }}">
+          {% if registering %}
+          <label>邀请码<input name="invite" required maxlength="64" autocomplete="off" spellcheck="false" placeholder="例如 AB7K-3D9M"></label>
+          {% endif %}
+          <label>用户名<input name="username" required minlength="3" maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+          <label>密码<input name="password" type="password" required maxlength="128" autocomplete="{{ 'new-password' if registering else 'current-password' }}" {% if registering %}minlength="8"{% endif %}></label>
+          {% if registering %}<p class="hint">注册后会自动创建你自己的网络。</p>{% endif %}
+          <button type="submit">{{ '注册并创建网络' if registering else '登录' }}</button>
+        </form>
+        <p class="alternate">
+          {% if registering %}已有账号？<a href="{{ url_for('login') }}">登录</a>
+          {% else %}<a href="{{ url_for('register') }}">使用邀请码注册</a>{% endif %}
+        </p>
+      </section>
+    {% endif %}
+  </main>
+</body>
+</html>

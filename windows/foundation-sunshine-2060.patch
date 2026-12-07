@@ -1,0 +1,171 @@
+diff --git a/cmake/targets/common.cmake b/cmake/targets/common.cmake
+index 28672a78..258b2b0b 100644
+--- a/cmake/targets/common.cmake
++++ b/cmake/targets/common.cmake
+@@ -61,6 +61,23 @@ if (TARGET sunshine_dlssnr_adapter)
+     target_compile_definitions(sunshine PRIVATE SUNSHINE_DLSSNR_ADAPTER)
+ endif ()
+ target_compile_definitions(sunshine PUBLIC ${SUNSHINE_DEFINITIONS})
++
++# Local build: reuse the exact installed Foundation adapter catalog.
++set(_existing_hdr_headers "${CMAKE_SOURCE_DIR}/../sunshine-build-downloads")
++set_property(SOURCE
++    "${CMAKE_SOURCE_DIR}/src/image_enhancement/config.cpp"
++    "${CMAKE_SOURCE_DIR}/src/platform/windows/image_enhancement/rtx_hdr/adapter_loader.cpp"
++    "${CMAKE_SOURCE_DIR}/src/platform/windows/image_enhancement/dlss_nr/adapter_loader.cpp"
++    APPEND PROPERTY INCLUDE_DIRECTORIES "${_existing_hdr_headers}")
++set_property(SOURCE
++    "${CMAKE_SOURCE_DIR}/src/image_enhancement/config.cpp"
++    "${CMAKE_SOURCE_DIR}/src/platform/windows/image_enhancement/rtx_hdr/adapter_loader.cpp"
++    APPEND PROPERTY COMPILE_DEFINITIONS SUNSHINE_RTX_VIDEO_ADAPTER)
++set_property(SOURCE
++    "${CMAKE_SOURCE_DIR}/src/image_enhancement/config.cpp"
++    "${CMAKE_SOURCE_DIR}/src/platform/windows/image_enhancement/dlss_nr/adapter_loader.cpp"
++    APPEND PROPERTY COMPILE_DEFINITIONS SUNSHINE_DLSSNR_ADAPTER)
++
+ set_target_properties(sunshine PROPERTIES CXX_STANDARD 23
+         VERSION ${PROJECT_VERSION}
+         SOVERSION ${PROJECT_VERSION_MAJOR})
+diff --git a/src/config.cpp b/src/config.cpp
+index ecbda1b4..1d931000 100644
+--- a/src/config.cpp
++++ b/src/config.cpp
+@@ -503,6 +503,7 @@ namespace config {
+     {},  // manual_refresh_rate
+     (int) display_device::parsed_config_t::hdr_prep_e::automatic,  // hdr_prep
+     false,  // variable_refresh_rate
++    false,  // fixed_stream_fps
+     0,  // minimum_fps_target (0 = auto, about half the stream FPS)
+     true,  // input_activity_boost
+     60,  // input_activity_boost_fps
+@@ -1370,6 +1371,7 @@ namespace config {
+     int_f(vars, "hdr_prep", video.hdr_prep, display_device::parsed_config_t::hdr_prep_from_view);
+     int_f(vars, "max_bitrate", video.max_bitrate);
+     bool_f(vars, "variable_refresh_rate", video.variable_refresh_rate);
++    bool_f(vars, "fixed_stream_fps", video.fixed_stream_fps);
+     int_between_f(vars, "minimum_fps_target", video.minimum_fps_target, { 0, 1000 });
+     bool_f(vars, "input_activity_boost", video.input_activity_boost);
+     int_between_f(vars, "input_activity_boost_fps", video.input_activity_boost_fps, { 0, 1000 });
+diff --git a/src/config.h b/src/config.h
+index c49854a7..21610922 100644
+--- a/src/config.h
++++ b/src/config.h
+@@ -127,6 +127,7 @@ namespace config {
+     std::string manual_refresh_rate;
+     int hdr_prep;
+     bool variable_refresh_rate;  // Allow video stream framerate to match render framerate for VRR support
++    bool fixed_stream_fps;  // Encode at the session framerate even when capture has no new frame
+     int minimum_fps_target;  // Minimum FPS target (0 = auto, 1-1000 = minimum FPS to maintain)
+     bool input_activity_boost;  // Temporarily raise encoding cadence after local input while VRR is active
+     int input_activity_boost_fps;  // Minimum FPS floor to maintain during the input activity boost window
+diff --git a/src/platform/windows/display_base.cpp b/src/platform/windows/display_base.cpp
+index 4d596974..9a35a674 100644
+--- a/src/platform/windows/display_base.cpp
++++ b/src/platform/windows/display_base.cpp
+@@ -333,11 +333,13 @@ namespace platf::dxgi {
+ 
+     sleep_overshoot_logger.reset();
+ 
++    const bool uses_vdd_frame_channel = dynamic_cast<const display_vdd_vram_t *>(this) != nullptr;
+     while (true) {
+-      // This will return false if the HDR state changes or for any number of other
+-      // display or GPU changes. We should reinit to examine the updated state of
+-      // the display subsystem. It is recommended to call this once per frame.
+-      if (!factory->IsCurrent()) {
++      // A stale factory invalidates enumeration, but the VDD capture does not
++      // obtain frames from the enumerated output. Its producer metadata already
++      // requests reinitialization when the frame channel or format changes.
++      if (!factory->IsCurrent() && (!uses_vdd_frame_channel || FAILED(device->GetDeviceRemovedReason()))) {
++        BOOST_LOG(info) << "DXGI adapter enumeration is stale; reinitializing display capture"sv;
+         return platf::capture_e::reinit;
+       }
+ 
+diff --git a/src/video.cpp b/src/video.cpp
+index 3a7d5133..6f88e2d3 100644
+--- a/src/video.cpp
++++ b/src/video.cpp
+@@ -3570,7 +3570,11 @@ namespace video {
+     // Set the base minimum frame time based on client-requested target framerate or minimum_fps_target.
+     // This can be temporarily reduced later if VRR input activity boost is active.
+     const auto base_minimum_frame_time = minimum_frame_time_for_vrr(config.framerate, config::video.minimum_fps_target);
+-    if (config::video.minimum_fps_target > 0) {
++    const bool fixed_stream_fps = config::video.fixed_stream_fps;
++    if (fixed_stream_fps) {
++      BOOST_LOG(info) << "Fixed stream cadence: "sv << config.get_effective_framerate() << " fps"sv;
++    }
++    else if (config::video.minimum_fps_target > 0) {
+       BOOST_LOG(info) << "Minimum frame time set to "sv << base_minimum_frame_time.count() << "ms, based on minimum_fps_target "sv << config::video.minimum_fps_target << " fps."sv;
+     }
+     else {
+@@ -3578,7 +3582,7 @@ namespace video {
+     }
+ 
+     const auto input_activity_boost_policy = make_input_activity_boost_policy({
+-      config::video.variable_refresh_rate,
++      config::video.variable_refresh_rate && !fixed_stream_fps,
+       config::video.input_activity_boost,
+       config.framerate,
+       config::video.minimum_fps_target,
+@@ -3656,6 +3660,36 @@ namespace video {
+       return {};
+     };
+ 
++    using cadence_clock = std::chrono::steady_clock;
++    auto fixed_frame_period = std::chrono::round<cadence_clock::duration>(
++      std::chrono::duration<double> { 1.0 / std::max(1.0, config.get_effective_framerate()) });
++    auto next_fixed_frame = cadence_clock::now() + fixed_frame_period;
++    auto frame_timer = fixed_stream_fps ? platf::create_high_precision_timer() : nullptr;
++    auto wait_for_fixed_frame = [&]() {
++      auto now = cadence_clock::now();
++      while (now < next_fixed_frame && images->running() && !shutdown_event->peek() && !reinit_event.peek()) {
++        if (collect_amf_outputs(*session, packets, channel_data)) {
++          return false;
++        }
++        const auto remaining = std::chrono::ceil<std::chrono::nanoseconds>(next_fixed_frame - now);
++        const auto delay = has_amf_output() ?
++          std::min(remaining, std::chrono::duration_cast<std::chrono::nanoseconds>(amf_output_poll_interval)) : remaining;
++        if (frame_timer && *frame_timer) {
++          frame_timer->sleep_for(delay);
++        }
++        else {
++          std::this_thread::sleep_for(delay);
++        }
++        now = cadence_clock::now();
++      }
++      // Advance the deadline even on replay. A missed tick never produces a burst.
++      next_fixed_frame += fixed_frame_period;
++      if (next_fixed_frame <= now) {
++        next_fixed_frame = now + fixed_frame_period;
++      }
++      return true;
++    };
++
+     const auto avcodec_session = dynamic_cast<avcodec_encode_session_t *>(session.get());
+     const bool needs_bitrate_rebuild = avcodec_session && !avcodec_session->supports_bitrate_update();
+     std::shared_ptr<platf::img_t> current_img;
+@@ -3752,8 +3786,14 @@ namespace video {
+ 
+       // Encode at a minimum FPS to avoid image quality issues with static content
+       // When variable_refresh_rate is enabled, only encode when we have a new frame
+-      if (!requested_idr_frame || images->peek()) {
+-        if (auto frame = pop_image_interruptible(effective_frame_time, input_activity_boost_policy.useful && !input_boost_active)) {
++      if (fixed_stream_fps && !wait_for_fixed_frame()) {
++        if (backend_failure_handler) backend_failure_handler();
++        break;
++      }
++      if (fixed_stream_fps || !requested_idr_frame || images->peek()) {
++        auto frame = fixed_stream_fps ? images->pop(0ms) :
++          pop_image_interruptible(effective_frame_time, input_activity_boost_policy.useful && !input_boost_active);
++        if (frame) {
+           auto &img = frame->image;
+           replayed_frame = frame->is_replay;
+           if (!frame->is_replay) {
+@@ -3801,7 +3841,7 @@ namespace video {
+       // This allows the stream framerate to match the render framerate for VRR support
+       // However, if minimum_fps_target is set, or input activity boost is active, we still encode
+       // to maintain a temporary minimum FPS floor for better visual input feedback.
+-      if (config::video.variable_refresh_rate && !has_new_frame && !requested_idr_frame) {
++      if (!fixed_stream_fps && config::video.variable_refresh_rate && !has_new_frame && !requested_idr_frame) {
+         // Only skip if minimum_fps_target is 0 (disabled) and input activity boost is inactive.
+         if (config::video.minimum_fps_target == 0 && !input_boost_active) {
+           continue;

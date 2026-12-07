@@ -1,0 +1,13 @@
+--- a/easytier/src/gateway/tokio_smoltcp/socket_allocator.rs
++++ b/easytier/src/gateway/tokio_smoltcp/socket_allocator.rs
+@@ -30,4 +30,6 @@
+-            udp_rx_size: 8192,
+-            udp_tx_size: 8192,
+-            udp_rx_meta_size: 32,
+-            udp_tx_meta_size: 32,
++            // Video and other bursty UDP traffic may arrive in batches; 8 KiB
++            // queues hold only a handful of full-sized datagrams.
++            udp_rx_size: 512 * 1024,
++            udp_tx_size: 512 * 1024,
++            udp_rx_meta_size: 512,
++            udp_tx_meta_size: 512,

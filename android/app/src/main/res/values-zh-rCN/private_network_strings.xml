@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="private_network_account">账号登录</string>
+    <string name="private_network_manual">手动配置</string>
+    <string name="private_network_username">组网账号</string>
+    <string name="private_network_password">组网密码</string>
+    <string name="private_network_sign_in">登录并连接</string>
+    <string name="private_network_signing_in">正在登录…</string>
+    <string name="private_network_signed_in">已登录 %1$s</string>
+    <string name="private_network_sign_out">退出组网账号</string>
+    <string name="private_network_renew_login">重新登录以启用自动配对</string>
+    <string name="private_network_host_not_ready">电脑正在加入私人组网，请等它在线后再连接。</string>
+    <string name="private_network_bad_credentials">组网账号或密码不正确。</string>
+    <string name="private_network_account_unreachable">加载组网配置失败，请检查网络后重试。</string>
+    <string name="private_network_paste_toml">粘贴 EasyTier 配置</string>
+    <string name="private_network_toml_invalid">请粘贴账号门户提供的完整 EasyTier 配置。</string>
+    <string name="private_network_save">保存配置</string>
+</resources>

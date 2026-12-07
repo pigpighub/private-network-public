@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="private_network_account">Account sign-in</string>
+    <string name="private_network_manual">Manual setup</string>
+    <string name="private_network_username">Account</string>
+    <string name="private_network_password">Password</string>
+    <string name="private_network_sign_in">Sign in and connect</string>
+    <string name="private_network_signing_in">Signing in…</string>
+    <string name="private_network_signed_in">Signed in as %1$s</string>
+    <string name="private_network_sign_out">Sign out</string>
+    <string name="private_network_renew_login">Sign in again to enable automatic pairing</string>
+    <string name="private_network_host_not_ready">Wait for the computer to come online in your private network.</string>
+    <string name="private_network_bad_credentials">Incorrect username or password.</string>
+    <string name="private_network_account_unreachable">Could not load your network. Check the connection and retry.</string>
+    <string name="private_network_paste_toml">Paste EasyTier configuration</string>
+    <string name="private_network_toml_invalid">Paste the full EasyTier configuration from the account portal.</string>
+    <string name="private_network_save">Save configuration</string>
+</resources>

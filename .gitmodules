@@ -1,0 +1,12 @@
+[submodule "moonlight-common-c"]
+	path = android/app/src/main/jni/moonlight-core/moonlight-common-c
+	url = https://github.com/qiin2333/moonlight-common-c.git
+[submodule "lsfg-vk-android"]
+	path = android/framegen/src/main/cpp/lsfg-vk-android
+	url = https://github.com/AlkaidLab/lsfg-vk-android-legacy.git
+[submodule "pyrowave"]
+	path = android/third-party/pyrowave
+	url = https://github.com/AlkaidLab/pyrowave.git
+[submodule "moonlight-audio-haptics"]
+	path = android/third-party/moonlight-audio-haptics
+	url = https://github.com/AlkaidLab/moonlight-audio-haptics.git

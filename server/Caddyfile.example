@@ -1,0 +1,9 @@
+mesh.example.com {
+    redir / /join/ 302
+    reverse_proxy 127.0.0.1:18787
+}
+
+# Add this site if you run the optional account-scoped relay.
+# relay.example.com {
+#     reverse_proxy 127.0.0.1:18091
+# }

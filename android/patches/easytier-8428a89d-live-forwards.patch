@@ -1,0 +1,76 @@
+--- a/easytier-contrib/easytier-ffi/src/lib.rs
++++ b/easytier-contrib/easytier-ffi/src/lib.rs
+@@ -12,0 +13,5 @@
++
++// Port-forward listeners spawned by the patcher must outlive the JNI call.
++static PATCH_RUNTIME: once_cell::sync::Lazy<tokio::runtime::Runtime> =
++    once_cell::sync::Lazy::new(|| tokio::runtime::Builder::new_multi_thread()
++        .worker_threads(2).enable_all().build().expect("patch runtime"));
+@@ -142,0 +148,39 @@
++}
++
++/// Add port forwards without restarting the running network instance.
++/// # Safety
++/// Both arguments must point to valid NUL-terminated UTF-8 strings.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn add_port_forwards(
++    inst_name: *const std::ffi::c_char,
++    json: *const std::ffi::c_char,
++) -> std::ffi::c_int {
++    use easytier::common::config::PortForwardConfig;
++    use easytier::proto::api::config::{ConfigPatchAction, InstanceConfigPatch, PatchConfigRequest, PortForwardPatch};
++    use easytier::proto::rpc_types::controller::BaseController;
++    if inst_name.is_null() || json.is_null() { return -1; }
++    let name = unsafe { std::ffi::CStr::from_ptr(inst_name) }.to_string_lossy();
++    let json = unsafe { std::ffi::CStr::from_ptr(json) }.to_bytes();
++    let forwards: Vec<PortForwardConfig> = match serde_json::from_slice(json) {
++        Ok(value) => value,
++        Err(error) => { set_error_msg(&format!("invalid port forwards: {error}")); return -1; }
++    };
++    let Some(id) = INSTANCE_NAME_ID_MAP.get(name.as_ref()).map(|v| *v) else {
++        set_error_msg("instance not found"); return -1;
++    };
++    let Some(service) = INSTANCE_MANAGER.get_instance_service(&id) else {
++        set_error_msg("instance is not ready"); return -1;
++    };
++    let request = PatchConfigRequest {
++        patch: Some(InstanceConfigPatch {
++            port_forwards: forwards.into_iter().map(|cfg| PortForwardPatch {
++                action: ConfigPatchAction::Add.into(), cfg: Some(cfg.into())
++            }).collect(),
++            ..Default::default()
++        }),
++        ..Default::default()
++    };
++    match PATCH_RUNTIME.block_on(service.get_config_service().patch_config(BaseController::default(), request)) {
++        Ok(_) => 0,
++        Err(error) => { set_error_msg(&format!("port forward patch failed: {error}")); -1 }
++    }
+--- a/easytier-contrib/easytier-ffi/Cargo.toml
++++ b/easytier-contrib/easytier-ffi/Cargo.toml
+@@ -17,0 +18 @@
++tokio = { version = "1", features = ["rt-multi-thread"] }
+--- a/easytier-contrib/easytier-android-jni/src/lib.rs
++++ b/easytier-contrib/easytier-android-jni/src/lib.rs
+@@ -17,0 +18 @@
++#[link(name = "easytier_ffi")]
+@@ -23,0 +25 @@
++    fn add_port_forwards(inst_name: *const std::ffi::c_char, json: *const std::ffi::c_char) -> std::ffi::c_int;
+@@ -28,0 +31,13 @@
++}
++
++#[unsafe(no_mangle)]
++pub extern "system" fn Java_com_easytier_jni_EasyTierJNI_addPortForwards(
++    mut env: JNIEnv, _class: JClass, inst_name: JString, json: JString,
++) -> jint {
++    let name = match jstring_to_cstring(&mut env, &inst_name) {
++        Ok(value) => value, Err(error) => { throw_exception(&mut env, &error); return -1; }
++    };
++    let json = match jstring_to_cstring(&mut env, &json) {
++        Ok(value) => value, Err(error) => { throw_exception(&mut env, &error); return -1; }
++    };
++    unsafe { add_port_forwards(name.as_ptr(), json.as_ptr()) }
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2403,0 +2404 @@
++ "tokio",
