@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "packageName": "com.limelight.privatenet.community",
+  "versionName": "1.0.0-beta.1",
+  "versionCode": 10001,
+  "sha256": "fd156e9cd7406bc51a7871af175e765f74cb7d7cbd1f9a4b6363319f9a6d121b",
+  "url": "https://github.com/pigpighub/private-network-public/releases/download/v1.0.0-beta.1/Moonlight-VPlus-1.0.0-beta.1.apk",
+  "notes": "首次公开测试版。使用自建服务器地址及账号组网。"
+}
